@@ -238,6 +238,7 @@
           <tr class="hr">
             <th class="sort" onclick="ord('ra')">RA <span class="si" id="si-ra">↕</span></th>
             <th class="sort" onclick="ord('nome')">Nome <span class="si" id="si-nome">↕</span></th>
+            <th class="sort" onclick="ord('ticket')">Protocolo <span class="si" id="si-ticket">↕</span></th>
             <th class="sort" onclick="ord('status')">Status <span class="si" id="si-status">↕</span></th>
             <th>Atividades</th>
             <th class="sort" onclick="ord('data')">Última data <span class="si" id="si-data">↕</span></th>
@@ -249,15 +250,17 @@
           <tr class="fr">
             <th><input type="text" id="fi-ra" placeholder="Filtrar..." oninput="render()"></th>
             <th><input type="text" id="fi-nome" placeholder="Filtrar..." oninput="render()"></th>
+            <th><input type="text" id="fi-ticket" placeholder="Filtrar..." oninput="render()"></th>
             <th><select id="fi-st" onchange="render()"><option value="">Todos</option><option>Aguardando</option><option>Ativo</option></select></th>
             <th><select id="fi-av" onchange="render()"><option value="">Todas</option></select></th>
             <th><input type="text" id="fi-dt" placeholder="ex: 19/03" oninput="render()"></th>
             <th><select id="fi-ab" onchange="render()"><option value="">Todos</option></select></th>
             <th><select id="fi-at" onchange="render()"><option value="">Todos</option></select></th>
-            <th></th><th></th>
+            <th><input type="text" id="fi-obs" placeholder="Filtrar..." oninput="render()"></th>
+            <th></th>
           </tr>
         </thead>
-        <tbody id="tbody"><tr><td colspan="9" class="empty"><div style="font-size:32px;opacity:.15;margin-bottom:8px">📋</div><div style="font-size:13px;font-weight:500">Conecte ao Apps Script e sincronize.</div></td></tr></tbody>
+        <tbody id="tbody"><tr><td colspan="10" class="empty"><div style="font-size:32px;opacity:.15;margin-bottom:8px">📋</div><div style="font-size:13px;font-weight:500">Conecte ao Apps Script e sincronize.</div></td></tr></tbody>
       </table>
     </div>
   </div>
@@ -470,7 +473,8 @@ function impAnot(inp){
 
 // ── Helpers ──
 function stA(a){ return a.atividades.some(x=>x.status==='Aguardando')?'Aguardando':(a.atividades[0]?.status||''); }
-function ultD(a){ return a.atividades.map(x=>x.data).sort().reverse()[0]||''; }
+function parseDate(s){ if(!s)return 0; const p=s.split('/'); if(p.length===3)return new Date(+p[2],+p[1]-1,+p[0]).getTime(); const d=new Date(s); return isNaN(d)?0:d.getTime(); }
+function ultD(a){ return a.atividades.map(x=>x.data).filter(Boolean).sort((x,y)=>parseDate(y)-parseDate(x))[0]||''; }
 function pAb(a){ return a.atividades[0]?.abertoPor||''; }
 
 function updMetrics(){
@@ -501,7 +505,7 @@ function aba(el,id){
 
 function clrF(){
   ['busca','f-st','f-av','f-ab','f-an'].forEach(id=>{const e=g(id);if(e)e.value='';});
-  ['fi-ra','fi-nome','fi-dt'].forEach(id=>{const e=g(id);if(e)e.value='';});
+  ['fi-ra','fi-nome','fi-ticket','fi-dt','fi-obs'].forEach(id=>{const e=g(id);if(e)e.value='';});
   ['fi-st','fi-av','fi-ab','fi-at'].forEach(id=>{const e=g(id);if(e)e.value='';});
   render();
 }
@@ -521,7 +525,9 @@ function render(){
   const fAn=g('f-an').value;
   const fiRa=(g('fi-ra').value||'').toLowerCase();
   const fiNome=(g('fi-nome').value||'').toLowerCase();
+  const fiTicket=(g('fi-ticket').value||'').toLowerCase();
   const fiDt=(g('fi-dt').value||'').toLowerCase();
+  const fiObs=(g('fi-obs').value||'').toLowerCase();
   const fiAt=g('fi-at').value;
   const tbody=g('tbody'); tbody.innerHTML='';
   let alunos=Object.values(BASE);
@@ -529,7 +535,7 @@ function render(){
     tbody.innerHTML='<tr><td colspan="9" class="empty"><div style="font-size:32px;opacity:.15;margin-bottom:8px">📋</div><div style="font-size:13px;font-weight:500">Conecte ao Apps Script e sincronize.</div></td></tr>';
     g('clbl').textContent=''; return;
   }
-  if(sCol){ alunos.sort((a,b)=>{ if(sCol==='data'){ const toTs=s=>{if(!s)return 0;const d=new Date(s);return isNaN(d)?0:d.getTime();}; const va=toTs(a.atividades.map(x=>x.data).sort((x,y)=>new Date(y)-new Date(x))[0]); const vb=toTs(b.atividades.map(x=>x.data).sort((x,y)=>new Date(y)-new Date(x))[0]); return (va-vb)*sDir; } const gv=(a,c)=>{if(c==='ra')return a.ra;if(c==='nome')return a.nome;if(c==='status')return stA(a);if(c==='aberto')return pAb(a);return''}; const va=gv(a,sCol).toLowerCase(),vb=gv(b,sCol).toLowerCase(); return va<vb?-sDir:va>vb?sDir:0; }); }
+  if(sCol){ alunos.sort((a,b)=>{ if(sCol==='data'){ const va=parseDate(ultD(a)); const vb=parseDate(ultD(b)); return (va-vb)*sDir; } const gv=(a,c)=>{if(c==='ra')return a.ra;if(c==='nome')return a.nome;if(c==='ticket')return a.ticket||'';if(c==='status')return stA(a);if(c==='aberto')return pAb(a);return''}; const va=gv(a,sCol).toLowerCase(),vb=gv(b,sCol).toLowerCase(); return va<vb?-sDir:va>vb?sDir:0; }); }
   let cnt=0;
   alunos.forEach(a=>{
     const at=ANOT[a.ra]||{};
@@ -538,11 +544,13 @@ function render(){
     if(busca&&!txt.includes(busca))return;
     if(fiRa&&!a.ra.toLowerCase().includes(fiRa))return;
     if(fiNome&&!a.nome.toLowerCase().includes(fiNome))return;
+    if(fiTicket&&!(a.ticket||'').toLowerCase().includes(fiTicket))return;
     if(fSt&&st!==fSt)return;
     if(fAv&&!a.atividades.some(x=>x.atividade===fAv))return;
     if(fAb&&!a.atividades.some(x=>x.abertoPor===fAb))return;
     if(fiDt&&!ult.includes(fiDt))return;
     if(fiAt&&atend!==fiAt)return;
+    if(fiObs&&!obs.toLowerCase().includes(fiObs))return;
     if(fAn==='co'&&!obs)return;
     if(fAn==='so'&&obs)return;
     if(fAn==='ca'&&!atend)return;
@@ -551,10 +559,10 @@ function render(){
     const ah=a.atividades.slice(0,2).map(x=>'<span class="ap" title="'+esc(x.atividade)+'">'+x.atividade+'</span>').join('')+(a.atividades.length>2?'<span class="mp">+'+(a.atividades.length-2)+'</span>':'');
     const tA=obs||atend;
     const tr=document.createElement('tr');
-    tr.innerHTML=`<td class="td-ra">${a.ra}</td><td class="td-nome" title="${esc(a.nome)}">${a.nome||'<span class="muted">—</span>'}</td><td>${sb}</td><td><div class="aw">${ah}</div></td><td style="white-space:nowrap;font-size:11px;font-family:'DM Mono',monospace">${ult||'<span class="muted">—</span>'}</td><td style="font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(ab)}">${ab||'<span class="muted">—</span>'}</td><td>${atend?'<span class="badge b-atend">'+esc(atend)+'</span>':'<span class="muted">—</span>'}</td><td style="max-width:150px">${obs?'<span class="badge b-obs" style="white-space:normal;display:inline-block;line-height:1.4;max-width:140px" title="'+esc(obs)+'">'+obs.substring(0,42)+(obs.length>42?'…':'')+'</span>':'<span class="muted">—</span>'}</td><td><button class="btn btn-sm${tA?' btn-p':''}" style="${tA?'':'background:var(--g1);border-color:var(--g2);color:var(--g5)'}" onclick="oModal('${esc(a.ra)}')" title="Anotar">✎</button></td>`;
+    tr.innerHTML=`<td class="td-ra">${a.ra}</td><td class="td-nome" title="${esc(a.nome)}">${a.nome||'<span class="muted">—</span>'}</td><td style="font-size:11px;font-family:'DM Mono',monospace;white-space:nowrap">${a.ticket||'<span class="muted">—</span>'}</td><td>${sb}</td><td><div class="aw">${ah}</div></td><td style="white-space:nowrap;font-size:11px;font-family:'DM Mono',monospace">${ult||'<span class="muted">—</span>'}</td><td style="font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(ab)}">${ab||'<span class="muted">—</span>'}</td><td>${atend?'<span class="badge b-atend">'+esc(atend)+'</span>':'<span class="muted">—</span>'}</td><td style="max-width:150px">${obs?'<span class="badge b-obs" style="white-space:normal;display:inline-block;line-height:1.4;max-width:140px" title="'+esc(obs)+'">'+obs.substring(0,42)+(obs.length>42?'…':'')+'</span>':'<span class="muted">—</span>'}</td><td><button class="btn btn-sm${tA?' btn-p':''}" style="${tA?'':'background:var(--g1);border-color:var(--g2);color:var(--g5)'}" onclick="oModal('${esc(a.ra)}')" title="Anotar">✎</button></td>`;
     tbody.appendChild(tr);
   });
-  if(!cnt) tbody.innerHTML='<tr><td colspan="9" class="empty" style="padding:2rem"><div style="font-size:13px;font-weight:500">Nenhum resultado.</div></td></tr>';
+  if(!cnt) tbody.innerHTML='<tr><td colspan="10" class="empty" style="padding:2rem"><div style="font-size:13px;font-weight:500">Nenhum resultado.</div></td></tr>';
   g('clbl').textContent=cnt+' de '+alunos.length+' aluno(s) exibido(s)';
 }
 
